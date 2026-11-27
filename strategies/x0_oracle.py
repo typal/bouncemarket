@@ -145,6 +145,10 @@ def determinism(rounds):
     print("x0 range %.1f..%.1f, n=%d, distinct=%d, on 0.1 grid: %s" % (
         xs[0], xs[-1], len(xs), len(set(xs)), all(abs(x * 10 - round(x * 10)) < 1e-6 for x in xs)))
     print("x0 histogram (40px bins):", [sum(1 for x in xs if lo <= x < lo + 40) for lo in range(0, 400, 40)])
+    grid = round((xs[-1] - xs[0]) * 10) + 1
+    print("grid cells in observed range: %d; expected exact-repeat coverage after N rounds "
+          "(uniform draw, 1-exp(-N/cells)): %s" % (grid, "  ".join(
+              "N=%d:%.0f%%" % (n, 100 * (1 - math.exp(-n / grid))) for n in (500, 1000, 2500, 5000, 10000, 20000))))
     pairs = [(a, b) for i, a in enumerate(rounds) for b in rounds[i + 1:] if abs(a[0] - b[0]) <= 0.31]
     print("pairs with |dx0|<=0.3: %d (exact duplicates: %d)" % (
         len(pairs), sum(1 for a, b in pairs if a[0] == b[0])))
@@ -195,7 +199,7 @@ def eval_prefix(rounds, split):
             ys.append(tr[g][1])
         a, ll, n = _score(pairs)
         print("  g=%-4d n=%-3d mean_y %5.0f acc %.3f logloss %.3f" % (g, n, sum(ys) / max(n, 1), a, ll))
-    print("  at y>=%s (last prefix with ball y>=thr):" % "thr")
+    print("  prefix ending at first frame with ball y>=thr:")
     for thr in (150, 250, 350, 450, 495):
         pairs = []
         for _, l, tr in test:
