@@ -15,6 +15,9 @@ Replay model
   - Orders decided at message j execute at message j+K (--latency K; K=0: at the very message
     that triggered them) and at least --latency-ms after message j's recv time. They fill only if
     betting_open is True at the executing message, else they are dropped.
+  - --latency-frames F: instead execute F frames after the deciding message's frame, at prices
+    interpolated (logit-linear) between the two messages around that frame; betting is open iff
+    that frame < close_frame. Measured buy RTT is ~12 frames (195 ms).
   - Fill price: recorded cost of that side (the AMM's charge for one share incl. its markup),
     shifted for our own earlier fills in the round, plus LMSR price impact for n > 1:
         p_eff   = sigmoid(logit(p_recorded_left) + (our_left - our_right) / b)
@@ -92,7 +95,19 @@ def max_affordable(side, n, prices, costs, own_net, b, cash):
     return n
 
 
-def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankroll=10.0):
+def interp_quote(msgs, k, target):
+    """Prices/costs at frame `target` between msgs[k-1] and msgs[k] (logit-linear in price)."""
+    a, c = msgs[k - 1], msgs[k]
+    span = c["frame"] - a["frame"]
+    w = 1.0 if span <= 0 else min(max((target - a["frame"]) / span, 0.0), 1.0)
+    la, lc = _logit(a["prices"]["left"]), _logit(c["prices"]["left"])
+    pl = 1 / (1 + math.exp(-(la + w * (lc - la))))
+    prices = {"left": pl, "right": 1 - pl}
+    costs = {s: a["costs"][s] + (prices[s] - a["prices"][s]) for s in SIDES}
+    return prices, costs
+
+
+def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankroll=10.0, latency_frames=0.0):
     msgs = rnd["msgs"]
     pos = rnd["positions"]
     strategy.begin_round(board)
@@ -105,14 +120,19 @@ def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankro
         # Execute due orders first (they were decided on earlier messages).
         due = [p for p in pending if p[0] <= j]
         pending = [p for p in pending if p[0] > j]
-        for _, side, n in due:
-            if not m["betting_open"]:
+        for _, side, n, target in due:
+            if target is None:
+                prices, costs, is_open = m["prices"], m["costs"], m["betting_open"]
+            else:
+                prices, costs = interp_quote(msgs, j, target)
+                is_open = rnd["close_frame"] is None or target < rnd["close_frame"]
+            if not is_open:
                 continue
             net = shares["left"] - shares["right"]
-            n = max_affordable(side, n, m["prices"], m["costs"], net, b, cash)
+            n = max_affordable(side, n, prices, costs, net, b, cash)
             if n < 1:
                 continue
-            c = fill_cost(side, n, m["prices"], m["costs"], net, b)
+            c = fill_cost(side, n, prices, costs, net, b)
             cash -= c
             shares[side] += n
             fills.append((side, n, c))
@@ -123,7 +143,7 @@ def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankro
         obs.history = list(history)
         obs.cash, obs.shares = cash, dict(shares)
         pend = {"left": 0, "right": 0}
-        for _, side, n in pending:
+        for _, side, n, _t in pending:
             pend[side] += n
         obs.pending = pend
         history.append((m["frame"], m["prices"]["left"], m["costs"]["left"], m["costs"]["right"]))
@@ -132,10 +152,16 @@ def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankro
                 if side not in SIDES or n < 1:
                     continue
                 k = j + latency
+                target = None
+                if latency_frames:
+                    target = m["frame"] + latency_frames
+                    k = j + 1
+                    while k < len(msgs) and msgs[k]["frame"] < target:
+                        k += 1
                 while k < len(msgs) and msgs[k]["t"] < m["t"] + latency_ms / 1000.0:
                     k += 1
                 if k < len(msgs):
-                    if k == j:  # zero latency: fill right now at this message's cost
+                    if k == j and target is None:  # zero latency: fill right now at this message's cost
                         net = shares["left"] - shares["right"]
                         n = max_affordable(side, int(n), m["prices"], m["costs"], net, b, cash)
                         if n >= 1:
@@ -144,7 +170,7 @@ def replay_round(strategy, rnd, board, b=20.0, latency=0, latency_ms=0.0, bankro
                             shares[side] += n
                             fills.append((side, n, c))
                     else:
-                        pending.append([k, side, int(n)])
+                        pending.append([k, side, int(n), target])
     won = shares[rnd["outcome"]]
     spent = bankroll - cash
     return {"pnl": won - spent, "spent": spent, "shares": shares["left"] + shares["right"], "won": won,
@@ -175,8 +201,8 @@ def evaluate(cls, params, rounds, board, args, fit_rounds=None):
     strat = cls(**params)
     if hasattr(strat, "fit"):
         strat.fit(fit_rounds if fit_rounds is not None else [], board)
-    return summarize([replay_round(strat, r, board, args.b, args.latency, args.latency_ms, args.bankroll)
-                      for r in rounds])
+    return summarize([replay_round(strat, r, board, args.b, args.latency, args.latency_ms, args.bankroll,
+                                  args.latency_frames) for r in rounds])
 
 
 def fmt(label, s):
@@ -328,6 +354,8 @@ def main():
     ap.add_argument("--b", type=float, default=20.0, help="assumed LMSR liquidity (shares)")
     ap.add_argument("--latency", type=int, default=0, help="orders execute K messages later")
     ap.add_argument("--latency-ms", type=float, default=0.0, help="and at least this many ms later")
+    ap.add_argument("--latency-frames", type=float, default=0.0,
+                    help="execute F frames after the deciding msg at logit-interpolated prices (RTT ~12)")
     ap.add_argument("--bankroll", type=float, default=10.0)
     ap.add_argument("--rounds-file", default="data/rounds.jsonl")
     ap.add_argument("--max-rounds", type=int, default=None, help="use only the first N rounds")
@@ -349,7 +377,7 @@ def main():
         return
     cls = importlib.import_module(STRATEGIES[args.strategy]).Strategy
     params = parse_params(args.param)
-    print(f"strategy={args.strategy} b={args.b} latency={args.latency} latency_ms={args.latency_ms}"
+    print(f"strategy={args.strategy} b={args.b} latency={args.latency} latency_ms={args.latency_ms} latency_frames={args.latency_frames}"
           f" bankroll={args.bankroll}")
     if args.tune:
         grids = getattr(cls, "GRID", [{}])
