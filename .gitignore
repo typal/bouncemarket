@@ -1,0 +1,5 @@
+data/rounds.jsonl
+data/record.log
+__pycache__/
+data/raw/
+data/recorder_player_id
