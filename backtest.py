@@ -256,6 +256,19 @@ def characterize(rounds):
     for k in sorted(cal):
         v = cal[k]
         print(f"  {k / 10:.1f}-{k / 10 + .1:.1f}  {len(v):5d}  {st.mean(x[1] for x in v):.2f}  {st.mean(x[0] for x in v):.2f}")
+    # Per side price bin, early vs late: win rate vs what buying costs (edge of buying that side).
+    print("edge of buying a side by its price bin (betting-open msgs): bin | n | win | cost | edge, early (frame<250) / late")
+    for name, sel in (("early", lambda f: f < 250), ("late", lambda f: f >= 250)):
+        tab = {}
+        for r in rounds:
+            for m in r["msgs"]:
+                if m["betting_open"] and sel(m["frame"]):
+                    for s in SIDES:
+                        tab.setdefault(min(int(m["prices"][s] * 10), 9), []).append((s == r["outcome"], m["costs"][s]))
+        for k in sorted(tab):
+            v = tab[k]
+            w, c = st.mean(x[0] for x in v), st.mean(x[1] for x in v)
+            print(f"  {name:5s} {k / 10:.1f}-{k / 10 + .1:.1f} {len(v):5d}  win {w:.2f}  cost {c:.2f}  edge {w - c:+.2f}")
     # Price at the last betting-open message vs outcome.
     last = []
     for r in rounds:
@@ -282,6 +295,19 @@ def characterize(rounds):
                         break
             row.append(f"T{T}: {st.mean(hits):.2f} ({len(hits)})" if hits else f"T{T}: -")
         print(f"  F<={F}: " + "  ".join(row))
+    # Price persistence: how stale is a price one message later (decides latency sensitivity).
+    pairs = [(a["prices"]["left"], b["prices"]["left"], b["frame"] - a["frame"], a["frame"])
+             for r in rounds for a, b in zip(r["msgs"], r["msgs"][1:])
+             if a["betting_open"] and b["betting_open"] and a["frame"] < 250 and b["frame"] > a["frame"]]
+    if pairs:
+        xs, ys = [p[0] for p in pairs], [p[1] for p in pairs]
+        mx, my = st.mean(xs), st.mean(ys)
+        corr = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / math.sqrt(
+            sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys))
+        unchanged = sum(abs(x - y) < 0.005 for x, y in zip(xs, ys)) / len(xs)
+        print(f"early price persistence (frame<250, consecutive msgs, n={len(pairs)}): corr(p_t, p_t+1)={corr:.2f}"
+              f" mean|dp|={st.mean(abs(x - y) for x, y in zip(xs, ys)):.2f} unchanged={unchanged:.0%}"
+              f" mean frame gap={st.mean(p[2] for p in pairs):.0f}")
     # Markup of cost over price (to calibrate b).
     xs, ys = [], []
     for r in rounds:
@@ -330,6 +356,8 @@ def main():
         grids = [grids] if isinstance(grids, dict) else grids
         scored = []
         for g in grids:
+            if any(k in g and v not in g[k] for k, v in params.items()):
+                continue  # grid incompatible with a fixed --param
             grid = dict(g)
             grid.update({k: [v] for k, v in params.items()})
             keys = sorted(grid)
