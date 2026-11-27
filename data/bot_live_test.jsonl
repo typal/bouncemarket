@@ -1,0 +1,20 @@
+{"t":1795818188.2055979,"msg":"R1 start (joined mid-round, not trading) points=10"}
+{"t":1795818192.980035,"msg":"R1 end: landed right, orders=0, points=10"}
+{"t":1795818197.9932811,"msg":"R2 start points=10"}
+{"t":1795818198.5037818,"msg":"R2 f=31.0 BUY left x2 prob=0.62 d=+1 ladder=0.55,0.59 total~1.14 arrive~f43","round":2,"frame":30.999999046325684,"side":"left","n":2,"prob":0.62,"d":1,"costs":[0.55,0.59]}
+{"t":1795818198.7993422,"msg":"R2 f=48.7 FILL left rtt=198ms points=9.31 shares=L1/R0 (planned 0.55)","status":200,"rtt":0.19802117347717285}
+{"t":1795818198.833933,"msg":"R2 f=50.8 FILL left rtt=233ms points=8.54 shares=L2/R0 (planned 0.59)","status":200,"rtt":0.23269987106323242}
+{"t":1795818199.111682,"msg":"R2 f=67.5 BUY left x1 prob=0.86 d=+9 ladder=0.80 total~0.80 arrive~f80","round":2,"frame":67.47459411621094,"side":"left","n":1,"prob":0.86,"d":9,"costs":[0.8]}
+{"t":1795818199.299644,"msg":"R2 f=78.8 FILL left rtt=188ms points=8.13 shares=L3/R0 (planned 0.80)","status":200,"rtt":0.18778181076049805}
+{"t":1795818204.748493,"msg":"R2 end: landed right, orders=3, points=8.13"}
+{"t":1795818229.2304041,"msg":"R1 start points=8.13"}
+{"t":1795818229.230537,"msg":"R1 f=5.0 BUY left x2 prob=0.62 d=+1 ladder=0.55,0.59 total~1.14 arrive~f17","round":1,"frame":4.999995231628418,"side":"left","n":2,"prob":0.62,"d":1,"costs":[0.55,0.59]}
+{"t":1795818229.447981,"msg":"R1 f=18.0 FILL left rtt=217ms points=7.61 shares=L1/R0 planned 0.59 charged 0.52","status":200,"rtt":0.21688485145568848,"charged":0.5200000000000005,"planned":0.59}
+{"t":1795818229.4798698,"msg":"R1 f=20.0 FILL left rtt=249ms points=7.02 shares=L2/R0 planned 0.55 charged 0.59","status":200,"rtt":0.24892497062683105,"charged":0.5900000000000007,"planned":0.55}
+{"t":1795818238.304051,"msg":"R1 end: landed right, orders=2, points=7.02"}
+{"t":1795818243.389354,"msg":"R2 start points=7.02"}
+{"t":1795818244.0088289,"msg":"R2 f=40.2 BUY left x1 prob=0.65 d=+2 ladder=0.59 total~0.59 arrive~f53","round":2,"frame":40.15199661254883,"side":"left","n":1,"prob":0.6499999999999999,"d":2,"costs":[0.59]}
+{"t":1795818244.21366,"msg":"R2 f=52.5 FILL left rtt=205ms points=6.50 shares=L1/R0 planned 0.59 charged 0.52","status":200,"rtt":0.20465421676635742,"charged":0.5199999999999996,"planned":0.59}
+{"t":1795818244.585902,"msg":"R2 f=75.0 BUY left x1 prob=0.78 d=+6 ladder=0.72 total~0.72 arrive~f88","round":2,"frame":75.0,"side":"left","n":1,"prob":0.7799999999999999,"d":6,"costs":[0.72]}
+{"t":1795818244.824934,"msg":"R2 f=89.3 FILL left rtt=239ms points=6.37 shares=L2/R0 planned 0.72 charged 0.13","status":200,"rtt":0.2387683391571045,"charged":0.1299999999999999,"planned":0.72}
+{"t":1795818256.314049,"msg":"R2 end: landed right, orders=2, points=6.37"}
